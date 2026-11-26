@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../../../lib/core/api/api_client.dart';
-import '../../../lib/core/storage/secure_store.dart';
+import 'package:practice_12/core/api/api_client.dart';
+import 'package:practice_12/core/storage/secure_store.dart';
 
 class FakeSecureStore extends SecureStore {
   @override

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../lib/features/users/users_model.dart';
-import '../../../lib/features/users/fake_users_repository.dart';
+import 'package:practice_12/features/users/users_model.dart';
+import 'package:practice_12/features/users/fake_users_repository.dart';
 
 void main() {
   test('UsersModel loads users successfully', () async {

@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'user.dart';
-import 'user_repository.dart';
+import 'users_repository.dart';
 
 class UsersModel extends ChangeNotifier {
-  final UserRepository repository;
+  final UsersRepository repository;
 
   UsersModel(this.repository);
 

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:practice_12/features/auth/auth_model.dart';
-import 'package:practice_12/features/settings/settings_model.dart';
-import 'package:practice_12/features/users/users_model.dart';
+
+import '../auth/auth_model.dart';
+import '../users/users_model.dart';
+import '../users/widgets/city_filter.dart';
+import 'settings_model.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -13,7 +15,6 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsModel>();
     final users = context.watch<UsersModel>();
-
     final cities = users.cities;
 
     final selectedCity = cities.contains(settings.city) ? settings.city : null;
@@ -30,20 +31,11 @@ class SettingsScreen extends StatelessWidget {
             onChanged: settings.setDark,
           ),
           const Divider(),
-          DropdownButtonFormField<String>(
-            initialValue: selectedCity ?? '',
-            decoration: const InputDecoration(
-              labelText: 'City filter',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('All cities')),
-              ...cities.map(
-                (city) => DropdownMenuItem(value: city, child: Text(city)),
-              ),
-            ],
+          CityFilter(
+            cities: cities,
+            selectedCity: selectedCity,
             onChanged: (value) {
-              unawaited(settings.setCity(value == '' ? null : value));
+              unawaited(settings.setCity(value));
             },
           ),
           const SizedBox(height: 24),

@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import '../../core/api/api_client.dart';
 import 'user.dart';
 import 'users_cache.dart';
@@ -9,14 +11,40 @@ class UserRepository implements UsersRepository {
 
   UserRepository(this.api, this.cache);
 
+  User _decodeUser(dynamic data) {
+    try {
+      return User.fromJson(data as Map<String, dynamic>);
+    } on TypeError catch (error, stack) {
+      log(
+        'Invalid user response',
+        name: 'UserRepository',
+        error: error,
+        stackTrace: stack,
+      );
+
+      final address = data is Map ? data['address'] : null;
+      final geo = address is Map ? address['geo'] : null;
+
+      if (geo is Map && geo['lat'] is! String) {
+        throw const BadResponseException('users: lat is not a String');
+      }
+
+      throw const BadResponseException('users: invalid field type');
+    } on FormatException {
+      throw const BadResponseException('users: invalid data format');
+    }
+  }
+
   @override
   Future<({List<User> items, bool fromCache})> getAll() async {
     try {
-      final data = await api.get('/users') as List;
+      final data = await api.get('/users');
 
-      final users = data
-          .map((item) => User.fromJson(item as Map<String, dynamic>))
-          .toList();
+      if (data is! List) {
+        throw const BadResponseException('Expected a list of users');
+      }
+
+      final users = data.map(_decodeUser).toList();
 
       await cache.save(users);
 

@@ -5,26 +5,19 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../storage/secure_store.dart';
+import 'api_exception.dart';
 
-class NoConnectionException implements Exception {
-  @override
-  String toString() => 'No internet connection';
-}
-
-class ApiException implements Exception {
-  final String message;
-
-  ApiException(this.message);
-
-  @override
-  String toString() => message;
-}
+export 'api_exception.dart';
 
 class ApiClient {
   final http.Client client;
   final SecureStore store;
 
   ApiClient(this.client, this.store);
+
+  factory ApiClient.withDefaultClient(SecureStore store) {
+    return ApiClient(http.Client(), store);
+  }
 
   Future<dynamic> get(String path) async {
     final token = await store.readToken();
@@ -40,19 +33,27 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 10));
 
+      if (response.statusCode == 404) {
+        throw const NotFoundException();
+      }
+
+      if (response.statusCode >= 500) {
+        throw const ServerException();
+      }
+
       if (response.statusCode != 200) {
-        throw ApiException('Server error: ${response.statusCode}');
+        throw BadResponseException('Unexpected status: ${response.statusCode}');
       }
 
       return jsonDecode(response.body);
     } on SocketException {
-      throw NoConnectionException();
+      throw const NoConnectionException();
     } on TimeoutException {
-      throw NoConnectionException();
+      throw const NoConnectionException();
     } on http.ClientException {
-      throw NoConnectionException();
+      throw const NoConnectionException();
     } on FormatException {
-      throw ApiException('Invalid server response');
+      throw const BadResponseException('Invalid server response');
     }
   }
 }

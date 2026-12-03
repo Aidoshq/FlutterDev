@@ -1,3 +1,5 @@
+import 'address.dart';
+
 class User {
   final int id;
   final String name;
@@ -6,6 +8,8 @@ class User {
   final String website;
   final String city;
 
+  final Address? parsedAddress;
+
   const User({
     required this.id,
     required this.name,
@@ -13,10 +17,13 @@ class User {
     required this.phone,
     required this.website,
     required this.city,
+    this.parsedAddress,
   });
 
+  Address get address => parsedAddress ?? Address(city: city);
+
   factory User.fromJson(Map<String, dynamic> json) {
-    final address = json['address'] as Map<String, dynamic>;
+    final address = Address.fromJson(json['address'] as Map<String, dynamic>);
 
     return User(
       id: (json['id'] as num).toInt(),
@@ -24,7 +31,8 @@ class User {
       email: json['email'] as String,
       phone: json['phone'] as String,
       website: json['website'] as String,
-      city: address['city'] as String,
+      city: address.city,
+      parsedAddress: address,
     );
   }
 
@@ -38,7 +46,7 @@ class User {
       'email': email,
       'phone': phone,
       'website': website,
-      'address': {'city': city},
+      'address': address.toJson(),
     };
   }
 }

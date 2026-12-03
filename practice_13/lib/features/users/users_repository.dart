@@ -1,5 +1,9 @@
 import 'user.dart';
 
-abstract interface class UsersRepository {
-  Future<({List<User> items, bool fromCache})> getAll();
+typedef UsersResult = ({List<User> items, bool fromCache});
+
+abstract interface class UserRepository {
+  Future<UsersResult> getAll();
+  Future<User> getById(int id);
+  Future<User> create(User draft);
 }

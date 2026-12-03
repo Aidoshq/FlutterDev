@@ -19,19 +19,28 @@ class ApiClient {
     return ApiClient(http.Client(), store);
   }
 
-  Future<dynamic> get(String path) async {
+  Future<dynamic> get(String path) => _send(path);
+
+  Future<dynamic> post(String path, Map<String, dynamic> body) =>
+      _send(path, body: body);
+
+  Future<dynamic> _send(String path, {Map<String, dynamic>? body}) async {
     final token = await store.readToken();
 
     try {
-      final response = await client
-          .get(
-            Uri.https('jsonplaceholder.typicode.com', path),
-            headers: {
-              'Accept': 'application/json',
-              if (token != null) 'Authorization': 'Bearer $token',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final uri = Uri.https('jsonplaceholder.typicode.com', path);
+
+      final headers = {
+        'Accept': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+        if (body != null) 'Content-Type': 'application/json',
+      };
+
+      final response =
+          await (body == null
+                  ? client.get(uri, headers: headers)
+                  : client.post(uri, headers: headers, body: jsonEncode(body)))
+              .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 404) {
         throw const NotFoundException();
@@ -41,7 +50,7 @@ class ApiClient {
         throw const ServerException();
       }
 
-      if (response.statusCode != 200) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw BadResponseException('Unexpected status: ${response.statusCode}');
       }
 

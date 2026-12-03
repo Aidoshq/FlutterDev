@@ -15,7 +15,7 @@ class FakeSecureStore extends SecureStore {
   Future<String?> readToken() async => null;
 }
 
-UserRepository createRepository() {
+HttpUserRepository createRepository() {
   final client = MockClient((request) async {
     return http.Response(
       jsonEncode([
@@ -35,7 +35,7 @@ UserRepository createRepository() {
     );
   });
 
-  return UserRepository(ApiClient(client, FakeSecureStore()), UsersCache());
+  return HttpUserRepository(ApiClient(client, FakeSecureStore()), UsersCache());
 }
 
 void main() {

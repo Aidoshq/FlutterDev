@@ -30,25 +30,25 @@ Future<void> main() async {
   final store = SecureStore();
   final token = await store.readToken();
 
-  final UsersRepository repository;
+  final UserRepository repository;
 
   if (useFakes) {
-    repository = FakeUsersRepository();
+    repository = FakeUserRepository();
   } else {
     final api = ApiClient.withDefaultClient(store);
-    repository = UserRepository(api, UsersCache());
+    repository = HttpUserRepository(api, UsersCache());
   }
 
   runApp(
     MultiProvider(
       providers: [
-        Provider<UsersRepository>.value(value: repository),
+        Provider<UserRepository>.value(value: repository),
         ChangeNotifierProvider(
           create: (_) => SettingsModel(prefs, dark: dark, city: city),
         ),
         ChangeNotifierProvider(create: (_) => AuthModel(store, token)),
         ChangeNotifierProvider(
-          create: (context) => UsersModel(context.read<UsersRepository>()),
+          create: (context) => UsersModel(context.read<UserRepository>()),
         ),
       ],
       child: const App(),

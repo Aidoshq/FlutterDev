@@ -7,12 +7,12 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 
 import 'package:practice_12/core/api/api_client.dart';
 import 'package:practice_12/features/users/user.dart';
-import 'package:practice_12/features/users/users_repository.dart';
+import 'package:practice_12/features/users/fake_users_repository.dart';
 import 'package:practice_12/features/users/users_model.dart';
 import 'package:practice_12/features/users/users_screen.dart';
 import 'package:practice_12/features/settings/settings_model.dart';
 
-class OfflineRepository implements UsersRepository {
+class OfflineRepository extends FakeUserRepository {
   @override
   Future<({List<User> items, bool fromCache})> getAll() async {
     await Future<void>.delayed(const Duration(milliseconds: 300));

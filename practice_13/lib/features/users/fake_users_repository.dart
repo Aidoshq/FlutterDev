@@ -1,16 +1,17 @@
+import '../../core/api/api_exception.dart';
 import 'user.dart';
 import 'users_repository.dart';
 
-class FakeUsersRepository implements UsersRepository {
+class FakeUserRepository implements UserRepository {
   final bool shouldFail;
   final bool fromCache;
 
-  FakeUsersRepository({this.shouldFail = false, this.fromCache = false});
+  FakeUserRepository({this.shouldFail = false, this.fromCache = false});
 
   @override
   Future<({List<User> items, bool fromCache})> getAll() async {
     if (shouldFail) {
-      throw Exception('Fake network error');
+      throw const NoConnectionException();
     }
 
     return (
@@ -42,5 +43,24 @@ class FakeUsersRepository implements UsersRepository {
       ],
       fromCache: fromCache,
     );
+  }
+
+  @override
+  Future<User> getById(int id) async {
+    final result = await getAll();
+
+    for (final user in result.items) {
+      if (user.id == id) return user;
+    }
+
+    throw const NotFoundException();
+  }
+
+  @override
+  Future<User> create(User draft) async {
+    if (shouldFail) {
+      throw const NoConnectionException();
+    }
+    return draft;
   }
 }

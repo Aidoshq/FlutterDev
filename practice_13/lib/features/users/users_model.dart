@@ -4,7 +4,7 @@ import 'user.dart';
 import 'users_repository.dart';
 
 class UsersModel extends ChangeNotifier {
-  final UsersRepository repository;
+  final UserRepository repository;
 
   UsersModel(this.repository);
 

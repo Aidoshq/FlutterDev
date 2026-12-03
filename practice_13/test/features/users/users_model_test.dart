@@ -5,7 +5,7 @@ import 'package:practice_12/features/users/fake_users_repository.dart';
 
 void main() {
   test('UsersModel loads users successfully', () async {
-    final model = UsersModel(FakeUsersRepository());
+    final model = UsersModel(FakeUserRepository());
     addTearDown(model.dispose);
 
     await model.load();
@@ -16,7 +16,7 @@ void main() {
   });
 
   test('UsersModel handles repository error', () async {
-    final model = UsersModel(FakeUsersRepository(shouldFail: true));
+    final model = UsersModel(FakeUserRepository(shouldFail: true));
     addTearDown(model.dispose);
 
     await model.load();
@@ -27,7 +27,7 @@ void main() {
   });
 
   test('UsersModel detects cached data', () async {
-    final model = UsersModel(FakeUsersRepository(fromCache: true));
+    final model = UsersModel(FakeUserRepository(fromCache: true));
     addTearDown(model.dispose);
 
     await model.load();
@@ -37,7 +37,7 @@ void main() {
   });
 
   test('UsersModel filters users by city', () async {
-    final model = UsersModel(FakeUsersRepository());
+    final model = UsersModel(FakeUserRepository());
     addTearDown(model.dispose);
 
     await model.load();
@@ -49,7 +49,7 @@ void main() {
   });
 
   test('UsersModel returns unique sorted cities', () async {
-    final model = UsersModel(FakeUsersRepository());
+    final model = UsersModel(FakeUserRepository());
     addTearDown(model.dispose);
 
     await model.load();

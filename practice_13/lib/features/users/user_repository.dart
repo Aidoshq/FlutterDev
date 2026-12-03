@@ -5,11 +5,11 @@ import 'user.dart';
 import 'users_cache.dart';
 import 'users_repository.dart';
 
-class UserRepository implements UsersRepository {
+class HttpUserRepository implements UserRepository {
   final ApiClient api;
   final UsersCache cache;
 
-  UserRepository(this.api, this.cache);
+  HttpUserRepository(this.api, this.cache);
 
   User _decodeUser(dynamic data) {
     try {
@@ -17,7 +17,7 @@ class UserRepository implements UsersRepository {
     } on TypeError catch (error, stack) {
       log(
         'Invalid user response',
-        name: 'UserRepository',
+        name: 'HttpUserRepository',
         error: error,
         stackTrace: stack,
       );
@@ -58,5 +58,17 @@ class UserRepository implements UsersRepository {
 
       return (items: saved, fromCache: true);
     }
+  }
+
+  @override
+  Future<User> getById(int id) async {
+    final data = await api.get('/users/$id');
+    return _decodeUser(data);
+  }
+
+  @override
+  Future<User> create(User draft) async {
+    final data = await api.post('/users', draft.toJson());
+    return _decodeUser(data);
   }
 }

@@ -86,3 +86,118 @@ The application uses url_launcher to open email addresses, telephone numbers and
 This practice demonstrates persistent settings, secure authentication storage, offline caching, runtime permissions and safe interaction with native device APIs.
 
 The application was successfully launched on a physical Android device.
+# Practice 13 — Where Things Go
+
+## Level 1 — Feature-first Architecture
+
+The application is organized into core and feature folders.
+Screens, models, repositories and reusable widgets have
+separate responsibilities.
+
+The tool/check_layers.sh script checks architectural boundaries.
+HTTP dependencies belong to the data layer, not the UI.
+
+## Level 2 — Interfaces and Dependency Injection
+
+UserRepository defines the getAll, getById and create contract.
+
+HttpUserRepository works with the REST API and local cache.
+FakeUserRepository provides controlled test data.
+
+UsersModel receives its repository through constructor injection.
+main.dart is the composition root.
+
+Without dependency injection, the arrange step of the unit test
+would be difficult because the model would construct its own
+network dependency.
+
+## Level 3 — Unit Testing
+
+Tests cover:
+- JSON serialization and deserialization
+- Nested User, Address and Geo models
+- Invalid JSON field types
+- UsersModel loading and error handling
+- City filtering
+- Cached data state
+- HTTP 404 and 500 responses
+- SocketException
+- Repository methods
+
+MockClient replaces real HTTP requests during testing.
+
+Tests follow Arrange, Act, Assert.
+
+## Level 4 — Widget Extraction
+
+Extracted widgets:
+- UsersHeader
+- CityFilter
+- UserTile
+- OfflineBanner
+- UsersEmptyView
+- UsersErrorView
+- LoginHeader
+- LoginFields
+- LoginButton
+
+Separate widgets support const constructors, independent
+rebuild scopes, reuse and isolated testing.
+
+Widget test experiment:
+Changing Retry to Try again caused the widget test to fail.
+The failing expectation was reported at
+users_screen_test.dart, line 60.
+
+After restoring Retry, all tests passed again.
+
+## Level 5 — Debugging
+
+### Reproduced error
+
+type 'double' is not a subtype of type 'String' in type cast
+
+Stack trace:
+package:practice_12/features/users/geo.dart 9:37
+new Geo.fromJson
+
+test/features/users/geo_test.dart 13:21
+main.<fn>
+
+### Analysis
+
+The latitude field was intentionally changed from a String
+to a double.
+
+The first application frame points to Geo.fromJson,
+line 9, column 37.
+
+The recorded trace was produced by a unit test.
+
+### Fix
+
+Geo.fromJson remains strict because the server response
+must follow the expected data contract.
+
+The repository catches TypeError and maps it to:
+
+BadResponseException('users: lat is not a String')
+
+UsersModel handles the exception instead of allowing
+an uncontrolled crash.
+
+The repository is the correct place to translate parsing
+failures into application-level exceptions.
+
+### Regression testing
+
+Regression tests verify that malformed latitude data
+produces BadResponseException and is handled by UsersModel.
+
+## Latest verified results
+
+- Flutter analyze: No issues found.
+- Flutter test: 23 tests passed.
+- Dart format: 36 files, 0 changed.
+- Architecture check: no violations reported.
+

@@ -69,13 +69,15 @@ class App extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Users',
       theme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
+        colorSchemeSeed: const Color(0xFFD66A99),
         brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFFFF5F8),
         useMaterial3: true,
       ),
       darkTheme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
+        colorSchemeSeed: const Color(0xFFD66A99),
         brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF21151D),
         useMaterial3: true,
       ),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,

@@ -1,0 +1,67 @@
+import 'core/widgets/kitap_startup.dart';
+
+import 'package:firebase_core/firebase_core.dart';
+
+import 'firebase_options.dart';
+import 'features/account/presentation/profile_screen.dart';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'core/theme/app_theme.dart';
+import 'core/widgets/main_shell.dart';
+import 'features/catalogue/data/fake_book_repository.dart';
+import 'features/catalogue/data/gutendex_book_repository.dart';
+import 'features/catalogue/presentation/catalogue_model.dart';
+import 'features/library/data/fake_library_repository.dart';
+import 'features/library/presentation/library_model.dart';
+import 'features/reader/data/asset_reader_repository.dart';
+import 'features/reader/domain/reader_repository.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(
+    KitapStartup(
+      theme: AppTheme.light,
+      child: AccountGate(app: const KitapApp(), theme: AppTheme.light),
+    ),
+  );
+}
+
+class KitapApp extends StatelessWidget {
+  const KitapApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => CatalogueModel(
+            const bool.fromEnvironment('USE_FAKES')
+                ? FakeBookRepository()
+                : GutendexBookRepository(),
+          )..loadBooks(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => LibraryModel(FakeLibraryRepository())..load(),
+        ),
+        Provider<ReaderRepositoryFactory>(
+          create: (_) {
+            final preferences = SharedPreferencesAsync();
+            return (int ebookId) =>
+                AssetReaderRepository(preferences, ebookId: ebookId);
+          },
+        ),
+      ],
+      child: MaterialApp(
+        title: 'Kitap',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.light,
+        home: const MainShell(),
+      ),
+    );
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "570336260950",
+    "project_id": "kitap-d298d",
+    "storage_bucket": "kitap-d298d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:570336260950:android:79a86a00c614c47dab5cf7",
+        "android_client_info": {
+          "package_name": "com.kitap.kitap_final"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4Gt7SGtLOADS4TJDZsUFAb8GH7j3DdWk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

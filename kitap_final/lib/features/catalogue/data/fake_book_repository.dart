@@ -1,9 +1,32 @@
 import '../domain/book.dart';
 import '../domain/book_repository.dart';
 
-class FakeBookRepository implements BookRepository {
+class FakeBookRepository implements PagedBookRepository {
+  FakeBookRepository({this.paged = false});
+  final bool paged;
+  bool _more = false;
+
   @override
-  Future<List<Book>> getBooks() async => const [
+  bool get hasMore => _more;
+  @override
+  bool get isStale => false;
+  @override
+  DateTime? get cacheUpdatedAt => null;
+
+  @override
+  Future<List<Book>> getBooks() async {
+    _more = paged;
+    return paged ? _books.take(3).toList() : List.of(_books);
+  }
+
+  @override
+  Future<List<Book>> getNextPage() async {
+    if (!_more) return [];
+    _more = false;
+    return _books.skip(3).toList();
+  }
+
+  static const _books = <Book>[
     Book(
       id: "5",
       title: "Pride and Prejudice",

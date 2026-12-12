@@ -1,4 +1,5 @@
 import '../../../core/storage/account_scope.dart';
+import '../../../core/env.dart';
 import '../../../core/storage/account_cloud_store.dart';
 
 import 'dart:convert';
@@ -60,7 +61,7 @@ class AssetReaderRepository
       if (text.trim().isNotEmpty) return text;
     }
 
-    if (const bool.fromEnvironment('USE_FAKES')) {
+    if (Env.useFakes) {
       throw StateError('Book is not downloaded');
     }
     final metadataUri = await GutendexBookRepository.textUriFor(id);

@@ -5,8 +5,16 @@ import 'package:flutter/cupertino.dart'
 
 import 'dart:convert';
 
-import 'package:firebase_auth/firebase_auth.dart';
+import '../data/session_repository.dart';
+import '../../../core/api/api_client.dart';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/theme/settings_model.dart';
+import '../../../core/theme/app_theme.dart';
+import 'about_screen.dart';
+
 import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -18,7 +26,6 @@ import '../../../core/storage/account_cloud_store.dart';
 
 const _ink = Color(0xFF151713);
 const _mint = Color(0xFFB4CCC0);
-const _cream = Color(0xFFFBFAF6);
 final _authBusy = ValueNotifier<bool>(false);
 
 class LocalProfile {
@@ -87,7 +94,7 @@ class LocalProfileStore {
 
   static Future<LocalProfile> load() async {
     final key = _key;
-    final user = FirebaseAuth.instance.currentUser;
+    final user = SessionRepository.instance.currentUser;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(key);
     final profile = raw == null
@@ -136,7 +143,7 @@ class ReadingReminders {
       await _channel.invokeMethod<bool>('test') ?? false;
 }
 
-String _message(Object e) => e is FirebaseAuthException
+String _message(Object e) => e is ApiException
     ? switch (e.code) {
         'email-already-in-use' => 'This email already has an account.',
         'invalid-email' => 'Enter a valid email.',
@@ -145,7 +152,7 @@ String _message(Object e) => e is FirebaseAuthException
         'wrong-password' ||
         'user-not-found' => 'Incorrect email or password.',
         'network-request-failed' => 'No connection. Try again.',
-        _ => 'Authentication failed (${e.code}).',
+        _ => e.message,
       }
     : 'Could not complete this action. Try again.';
 void _toast(BuildContext context, String message) =>
@@ -208,8 +215,8 @@ class _AccountGateBody extends StatelessWidget {
   final Widget app;
   final ThemeData theme;
   @override
-  Widget build(BuildContext context) => StreamBuilder<User?>(
-    stream: FirebaseAuth.instance.authStateChanges(),
+  Widget build(BuildContext context) => StreamBuilder<SessionUser?>(
+    stream: SessionRepository.instance.authStateChanges(),
     builder: (context, snapshot) => ValueListenableBuilder<bool>(
       valueListenable: _authBusy,
       builder: (context, busy, _) {
@@ -223,10 +230,18 @@ class _AccountGateBody extends StatelessWidget {
         }
         final user = snapshot.data;
         if (busy || user == null) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: theme,
-            home: const _AuthScreen(),
+          return Builder(
+            builder: (context) {
+              final settings = context.watch<SettingsModel?>();
+              final authTheme = settings == null
+                  ? theme
+                  : (settings.darkMode ? AppTheme.dark : AppTheme.light);
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: authTheme,
+                home: const _AuthScreen(),
+              );
+            },
           );
         }
         return _ScopedApp(
@@ -575,9 +590,9 @@ class _AuthScreenState extends State<_AuthScreen> {
     _authBusy.value = true;
     try {
       if (_register) {
-        final result = await FirebaseAuth.instance
+        final result = await SessionRepository.instance
             .createUserWithEmailAndPassword(email: email, password: password);
-        final user = result.user!;
+        final user = result.user;
         await AccountScope.prepare(user.uid);
         final old = await LocalProfileStore.load();
         final registered = profile!;
@@ -591,7 +606,7 @@ class _AuthScreenState extends State<_AuthScreen> {
         );
         await user.updateDisplayName(registered.name);
       } else {
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
+        await SessionRepository.instance.signInWithEmailAndPassword(
           email: email,
           password: password,
         );
@@ -613,7 +628,7 @@ class _AuthScreenState extends State<_AuthScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _cream,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -624,13 +639,13 @@ class _AuthScreenState extends State<_AuthScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                const Text(
+                Text(
                   'kitap.',
                   style: TextStyle(
                     fontSize: 45,
                     letterSpacing: -2,
                     fontWeight: FontWeight.w900,
-                    color: _ink,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -701,31 +716,10 @@ class _AuthScreenState extends State<_AuthScreen> {
                         : 'New here? Create an account',
                   ),
                 ),
-                if (!_register)
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final email = _email.text.trim();
-                            if (!email.contains('@')) {
-                              _toast(context, 'Enter your email first.');
-                              return;
-                            }
-                            try {
-                              await FirebaseAuth.instance
-                                  .sendPasswordResetEmail(email: email);
-                              if (context.mounted) {
-                                _toast(
-                                  context,
-                                  'If an account exists, check your inbox.',
-                                );
-                              }
-                            } catch (e) {
-                              if (context.mounted) _toast(context, _message(e));
-                            }
-                          },
-                    child: const Text('Forgot password?'),
-                  ),
+                const Text(
+                  'Demo authentication. Use a fictional email and password; no real credentials are needed.',
+                  textAlign: TextAlign.center,
+                ),
               ],
             ),
           ),
@@ -841,7 +835,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _busy = true);
     try {
       await ReadingReminders.cancel();
-      await FirebaseAuth.instance.signOut();
+      await SessionRepository.instance.signOut();
     } catch (e) {
       if (mounted) _toast(context, _message(e));
     } finally {
@@ -895,7 +889,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                FirebaseAuth.instance.currentUser?.email ?? '',
+                SessionRepository.instance.currentUser?.email ?? '',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 13),
               ),
@@ -911,11 +905,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Container(
-                decoration: BoxDecoration(
-                  color: _mint,
-                  borderRadius: BorderRadius.circular(22),
-                ),
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
                     SwitchListTile(
@@ -939,6 +932,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              const _AppearanceSettings(),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+                ),
+                icon: const Icon(Icons.info_outline),
+                label: const Text('About Kitap'),
+              ),
+              const SizedBox(height: 16),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFFAF4C48),
@@ -1028,7 +1031,7 @@ Future<TimeOfDay?> _kitapTimePicker({
   return showModalBottomSheet<TimeOfDay>(
     context: context,
     showDragHandle: true,
-    backgroundColor: const Color(0xFFFBFAF6),
+    backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
     ),
@@ -1040,16 +1043,12 @@ Future<TimeOfDay?> _kitapTimePicker({
           children: [
             const Text(
               'Your reading time',
-              style: TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF151713),
-              ),
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             const Text(
               'A little reading every day.',
-              style: TextStyle(color: Colors.black54),
+              style: TextStyle(fontSize: 13),
             ),
             SizedBox(
               height: 180,
@@ -1089,4 +1088,28 @@ Future<TimeOfDay?> _kitapTimePicker({
       ),
     ),
   );
+}
+
+class _AppearanceSettings extends StatelessWidget {
+  const _AppearanceSettings();
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsModel?>();
+    if (settings == null) return const SizedBox.shrink();
+    return SwitchListTile(
+      title: const Text('Dark mode'),
+      secondary: const Icon(Icons.dark_mode_outlined),
+      value: settings.darkMode,
+      onChanged: settings.saving
+          ? null
+          : (value) async {
+              try {
+                await settings.setDarkMode(value);
+              } catch (error) {
+                if (context.mounted)
+                  _toast(context, 'Could not save theme. Try again.');
+              }
+            },
+    );
+  }
 }

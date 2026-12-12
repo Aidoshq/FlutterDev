@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <application
+        android:networkSecurityConfig="@xml/kitap_network_security"
         android:label="kitap_final"
         android:name="${applicationName}"
         android:icon="@drawable/kitap_icon">

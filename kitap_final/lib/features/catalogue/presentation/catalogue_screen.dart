@@ -94,7 +94,7 @@ class _CatalogueScreenState extends State<CatalogueScreen> {
         hintText: 'Find your next read...',
         prefixIcon: const Icon(Icons.search_rounded),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(30),
           borderSide: BorderSide.none,
@@ -110,45 +110,103 @@ class _CatalogueScreenState extends State<CatalogueScreen> {
       ),
       CatalogueState.empty => const Center(child: Text('No books available')),
       CatalogueState.error => Center(
-        child: FilledButton.icon(
-          onPressed: model.loadBooks,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              model.loadError ?? 'Could not load books.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: model.loadBooks,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
         ),
       ),
-      CatalogueState.content => _content(model.books),
+      CatalogueState.content => _content(model),
     };
   }
 
-  Widget _content(List<Book> books) {
+  Widget _content(CatalogueModel model) {
+    final books = model.books;
+    final pageError = model.pageError;
     final filtered = books.where((book) {
       return book.title.toLowerCase().contains(_query) ||
           book.author.toLowerCase().contains(_query);
     }).toList();
 
-    return ListView(
-      children: [
-        const HomeSwapBanner(),
-        const SizedBox(height: 24),
-        if (_query.isEmpty) ...[
-          _sectionTitle('Popular books'),
+    return RefreshIndicator(
+      onRefresh: model.loadBooks,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          if (model.isStale) _offlineBanner(model),
+          const HomeSwapBanner(),
+          const SizedBox(height: 24),
+          if (_query.isEmpty) ...[
+            _sectionTitle('Popular books'),
+            const SizedBox(height: 16),
+            _popular(books),
+            const SizedBox(height: 30),
+          ],
+          _sectionTitle(_query.isEmpty ? 'All books' : 'Search results'),
           const SizedBox(height: 16),
-          _popular(books),
-          const SizedBox(height: 30),
-        ],
-        _sectionTitle(_query.isEmpty ? 'All books' : 'Search results'),
-        const SizedBox(height: 16),
-        if (filtered.isEmpty)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text('No matching books'),
+          if (filtered.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text('No matching books'),
+              ),
+            )
+          else
+            _bookGrid(filtered),
+          const SizedBox(height: 16),
+          if (pageError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(pageError, textAlign: TextAlign.center),
             ),
-          )
-        else
-          _bookGrid(filtered),
-        const SizedBox(height: 24),
-      ],
+          if (model.loadingMore)
+            const Center(child: CircularProgressIndicator())
+          else if (model.hasMore)
+            OutlinedButton.icon(
+              onPressed: model.loadMore,
+              icon: Icon(
+                model.pageError == null ? Icons.expand_more : Icons.refresh,
+              ),
+              label: Text(
+                model.pageError == null ? 'Load more books' : 'Retry next page',
+              ),
+            ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _offlineBanner(CatalogueModel model) {
+    final updated = model.cacheUpdatedAt;
+    final message = model.refreshError ?? 'Offline catalogue';
+    final cache = updated == null
+        ? 'Showing saved or bundled books'
+        : 'Saved ${updated.toLocal().toString().split('.').first}';
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          message.startsWith('Offline')
+              ? Icons.cloud_off_outlined
+              : Icons.warning_amber_rounded,
+        ),
+        title: Text(message),
+        subtitle: Text(cache),
+        trailing: TextButton(
+          onPressed: model.loadBooks,
+          child: const Text('Retry'),
+        ),
+      ),
     );
   }
 

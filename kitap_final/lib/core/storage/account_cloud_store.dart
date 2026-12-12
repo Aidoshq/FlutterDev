@@ -1,15 +1,15 @@
-import 'dart:async';
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
+import '../api/api_client.dart';
+import '../env.dart';
+import '../../features/account/data/session_repository.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_scope.dart';
 
-/// Mirrors private account data to Firestore. Preferences remain the local
+/// Mirrors private account data to REST backend. Preferences remain the local
 /// source for the existing screens and offline reader.
 class AccountCloudStore {
   AccountCloudStore._(this.uid, this._prefix);
@@ -24,20 +24,18 @@ class AccountCloudStore {
   );
 
   static AccountCloudStore? current() {
-    if (Firebase.apps.isEmpty) return null;
-    final user = FirebaseAuth.instance.currentUser;
+    if (Env.useFakes) return null;
+    final user = SessionRepository.instance.currentUser;
     if (user == null || AccountScope.uid != user.uid) return null;
     return AccountCloudStore._(user.uid, AccountScope.key(''));
   }
 
   bool get _active =>
-      FirebaseAuth.instance.currentUser?.uid == uid && AccountScope.uid == uid;
+      SessionRepository.instance.currentUser?.uid == uid &&
+      AccountScope.uid == uid;
 
-  CollectionReference<Map<String, dynamic>> get _items => FirebaseFirestore
-      .instance
-      .collection('users')
-      .doc(uid)
-      .collection('kitap_data');
+  String get _path => '/account';
+  String? get _token => SessionRepository.instance.currentUser?.token;
 
   bool _allowed(String key) =>
       key == profileKey || key == libraryKey || _readerKey.hasMatch(key);
@@ -55,17 +53,21 @@ class AccountCloudStore {
   Future<void> _send(String key, String encoded, String token) async {
     if (!_active) return;
     try {
-      await _items.doc(key).set({'value': encoded});
+      await ApiClient.request(
+        'PUT',
+        '$_path/$key',
+        token: _token,
+        body: {'value': encoded},
+      );
       if (await _prefs.getString(_pendingKey(key)) == token) {
         await _prefs.remove(_pendingKey(key));
       }
     } catch (error) {
       debugPrint('Kitap cloud sync failed for $key: $error');
-      rethrow;
     }
   }
 
-  /// Android Firestore queues offline writes. Keep a per-key retry marker too.
+  /// Keep a per-key retry marker for offline writes.
   Future<void> write(String key, Object value) async {
     if (!_active || !_allowed(key) || !_valid(key, value)) return;
     final encoded = jsonEncode(value);
@@ -125,27 +127,22 @@ class AccountCloudStore {
       if (token is String) pending[key] = token;
     }
 
-    QuerySnapshot<Map<String, dynamic>>? snapshot;
+    Map<String, dynamic>? snapshot;
     try {
-      snapshot = await _items.get().timeout(const Duration(seconds: 5));
-    } on TimeoutException {
-      // No network: keep local data, and retry pending writes below.
-    } on FirebaseException catch (error) {
-      if (error.code != 'unavailable' && error.code != 'deadline-exceeded') {
-        rethrow;
-      }
+      final result = await ApiClient.request('GET', _path, token: _token);
+      snapshot = Map<String, dynamic>.from(result as Map);
+    } on ApiException catch (error) {
+      debugPrint('Could not restore account: ${error.code}');
     }
     if (!_active) return;
-
     final remoteKeys = <String>{};
     if (snapshot != null) {
-      for (final doc in snapshot.docs) {
-        final key = doc.id;
+      for (final entry in snapshot.entries) {
+        final key = entry.key;
         if (!_allowed(key)) continue;
         remoteKeys.add(key);
         if (pending.containsKey(key)) continue;
-        if (snapshot.metadata.isFromCache && local.containsKey(key)) continue;
-        final raw = doc.data()['value'];
+        final raw = entry.value;
         if (raw is! String) continue;
         final value = jsonDecode(raw);
         if (_valid(key, value) && value != null) {
@@ -156,7 +153,7 @@ class AccountCloudStore {
 
     // An old device can upload its existing data on the first online login.
     // Never assume a missing cached document is missing on the server.
-    final confirmed = snapshot != null && !snapshot.metadata.isFromCache;
+    final confirmed = snapshot != null;
     final writes = <Future<void>>[];
     for (final entry in local.entries) {
       if (!_active) break;

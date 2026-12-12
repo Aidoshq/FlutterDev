@@ -1,3 +1,5 @@
+import '../../../core/env.dart';
+
 import 'package:flutter/material.dart';
 
 import '../domain/book.dart';
@@ -15,7 +17,7 @@ class BookCover extends StatelessWidget {
   final double width;
   final double height;
 
-  static const useFakes = bool.fromEnvironment('USE_FAKES');
+  static const useFakes = Env.useFakes;
 
   @override
   Widget build(BuildContext context) {

@@ -2,8 +2,10 @@ import '../../../core/storage/account_scope.dart';
 
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../data/swap_repository.dart';
+import '../../account/data/session_repository.dart';
+import '../../../core/api/api_client.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../account/presentation/profile_screen.dart';
@@ -49,67 +51,6 @@ class _SwapStore {
       row['read'] = 'true';
     }
     await _write(_noticeKey, rows);
-  }
-}
-
-class _SwapRepository {
-  static CollectionReference<Map<String, dynamic>> get _collection =>
-      FirebaseFirestore.instance.collection('swap_listings');
-
-  static String? get uid => FirebaseAuth.instance.currentUser?.uid;
-
-  static bool isMine(Map<String, String> row) =>
-      uid != null && row['ownerId'] == uid;
-
-  static Stream<List<Map<String, String>>> watch() => _collection
-      .orderBy('createdAt', descending: true)
-      .snapshots()
-      .map(
-        (snapshot) => snapshot.docs.map((doc) {
-          final data = doc.data();
-          return <String, String>{
-            'id': doc.id,
-            for (final field in [
-              'ownerId',
-              'ownerName',
-              'title',
-              'author',
-              'condition',
-              'city',
-              'wanted',
-            ])
-              field: data[field] as String? ?? '',
-          };
-        }).toList(),
-      );
-
-  static Future<void> save(
-    Map<String, String> row,
-    LocalProfile profile, {
-    Map<String, String>? existing,
-  }) async {
-    final userId = uid;
-    if (userId == null) throw StateError('Sign in first');
-    final data = <String, dynamic>{
-      'ownerName': profile.displayName,
-      for (final field in ['title', 'author', 'condition', 'city', 'wanted'])
-        field: row[field] ?? '',
-    };
-    if (existing == null) {
-      await _collection.add({
-        ...data,
-        'ownerId': userId,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    } else {
-      if (!isMine(existing)) throw StateError('Not your listing');
-      await _collection.doc(existing['id']!).update(data);
-    }
-  }
-
-  static Future<void> remove(Map<String, String> row) async {
-    if (!isMine(row)) throw StateError('Not your listing');
-    await _collection.doc(row['id']!).delete();
   }
 }
 
@@ -435,7 +376,7 @@ class _SwapScreen extends StatefulWidget {
 }
 
 class _SwapScreenState extends State<_SwapScreen> {
-  late Stream<List<Map<String, String>>> _items = _SwapRepository.watch();
+  late Stream<List<Map<String, String>>> _items = SwapRepository.watch();
   bool _busy = false;
 
   void _error(String message) {
@@ -445,7 +386,7 @@ class _SwapScreenState extends State<_SwapScreen> {
   }
 
   Future<void> _edit([Map<String, String>? existing]) async {
-    if (_busy || (existing != null && !_SwapRepository.isMine(existing))) {
+    if (_busy || (existing != null && !SwapRepository.isMine(existing))) {
       return;
     }
     try {
@@ -467,7 +408,8 @@ class _SwapScreenState extends State<_SwapScreen> {
       );
       if (!mounted || value == null) return;
       await _save(
-        () => _SwapRepository.save(value, profile, existing: existing),
+        () =>
+            SwapRepository.save(value, profile.displayName, existing: existing),
         existing == null ? 'Listing created' : 'Listing updated',
         value['title'] ?? '',
       );
@@ -477,10 +419,11 @@ class _SwapScreenState extends State<_SwapScreen> {
   }
 
   Future<void> _openChat(Map<String, String> entry) async {
-    if (_busy || _SwapRepository.isMine(entry)) return;
+    if (_busy || SwapRepository.isMine(entry)) return;
     setState(() => _busy = true);
     try {
-      final chatId = await _ChatRepository.open(entry);
+      final profile = await LocalProfileStore.load();
+      final chatId = await SwapRepository.open(entry, profile.displayName);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -491,7 +434,7 @@ class _SwapScreenState extends State<_SwapScreen> {
           ),
         ),
       );
-    } on FirebaseException catch (e) {
+    } on ApiException catch (e) {
       _error('Could not open chat: ${e.code}');
     } catch (_) {
       _error('Could not open chat. Check your connection or listing.');
@@ -501,7 +444,7 @@ class _SwapScreenState extends State<_SwapScreen> {
   }
 
   Future<void> _remove(Map<String, String> entry) async {
-    if (_busy || !_SwapRepository.isMine(entry)) return;
+    if (_busy || !SwapRepository.isMine(entry)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -521,7 +464,7 @@ class _SwapScreenState extends State<_SwapScreen> {
     );
     if (!mounted || confirmed != true) return;
     await _save(
-      () => _SwapRepository.remove(entry),
+      () => SwapRepository.remove(entry),
       'Listing removed',
       entry['title'] ?? '',
     );
@@ -534,17 +477,17 @@ class _SwapScreenState extends State<_SwapScreen> {
   ) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final uid = _SwapRepository.uid;
+    final uid = SwapRepository.uid;
     try {
       await action();
-      if (uid != null && uid == _SwapRepository.uid) {
+      if (uid != null && uid == SwapRepository.uid) {
         try {
           await _SwapStore.notify(event, title);
         } catch (_) {
           _error('Listing saved, but notification could not be saved.');
         }
       }
-    } on FirebaseException catch (e) {
+    } on ApiException catch (e) {
       _error('Could not save changes: ${e.code}');
     } catch (_) {
       _error('Could not save changes. Try again.');
@@ -564,7 +507,7 @@ class _SwapScreenState extends State<_SwapScreen> {
             return Center(
               child: TextButton(
                 onPressed: () =>
-                    setState(() => _items = _SwapRepository.watch()),
+                    setState(() => _items = SwapRepository.watch()),
                 child: const Text('Retry'),
               ),
             );
@@ -586,7 +529,7 @@ class _SwapScreenState extends State<_SwapScreen> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'Community listings · Visible to signed-in readers',
+                'Demo community · Do not enter personal data',
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 20),
@@ -652,14 +595,14 @@ class _SwapScreenState extends State<_SwapScreen> {
                                 ),
                               ),
                             ),
-                            if (_SwapRepository.isMine(entry))
+                            if (SwapRepository.isMine(entry))
                               IconButton(
                                 tooltip: 'Edit listing',
                                 color: _ink,
                                 onPressed: _busy ? null : () => _edit(entry),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
-                            if (_SwapRepository.isMine(entry))
+                            if (SwapRepository.isMine(entry))
                               IconButton(
                                 tooltip: 'Remove listing',
                                 color: _ink,
@@ -682,7 +625,7 @@ class _SwapScreenState extends State<_SwapScreen> {
                           'Looking for: ${entry['wanted']}',
                           style: const TextStyle(color: _ink),
                         ),
-                        if (!_SwapRepository.isMine(entry)) ...[
+                        if (!SwapRepository.isMine(entry)) ...[
                           const SizedBox(height: 12),
                           SizedBox(
                             width: double.infinity,
@@ -801,7 +744,7 @@ class _SwapOwnerLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = entry['ownerName'] ?? 'Reader';
-    final mine = _SwapRepository.isMine(entry);
+    final mine = SwapRepository.isMine(entry);
     return Row(
       children: [
         ProfileAvatar(profile: LocalProfile(name: name), radius: 17),
@@ -826,74 +769,13 @@ class _SwapOwnerLabel extends StatelessWidget {
   }
 }
 
-class _ChatRepository {
-  static CollectionReference<Map<String, dynamic>> get chats =>
-      FirebaseFirestore.instance.collection('swap_chats');
-
-  static String get uid => FirebaseAuth.instance.currentUser!.uid;
-
-  static Future<String> open(Map<String, String> entry) async {
-    final requester = uid;
-    final owner = entry['ownerId']!;
-    final listingId = entry['id']!;
-    if (requester == owner) throw StateError('This is your own listing');
-    final profile = await LocalProfileStore.load();
-    if (uid != requester) throw StateError('Account changed');
-    final ref = chats.doc('${listingId}_$requester');
-    await FirebaseFirestore.instance.runTransaction<void>((tx) async {
-      final existing = await tx.get(ref);
-      if (existing.exists) return;
-      // Read the current listing, rather than relying on an old screen snapshot.
-      final listing = await tx.get(_SwapRepository._collection.doc(listingId));
-      final data = listing.data();
-      if (data == null || data['ownerId'] != owner) {
-        throw StateError('This listing is no longer available');
-      }
-      tx.set(ref, {
-        'listingId': listingId,
-        'bookTitle': data['title'],
-        'ownerId': owner,
-        'ownerName': data['ownerName'],
-        'requesterId': requester,
-        'requesterName': profile.displayName,
-        'members': [owner, requester],
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'lastMessage': '',
-      });
-    });
-    return ref.id;
-  }
-
-  static Stream<QuerySnapshot<Map<String, dynamic>>> watchChats(
-    String userId,
-  ) => chats.where('members', arrayContains: userId).snapshots();
-
-  static Future<void> send(String chatId, String text, String userId) async {
-    if (uid != userId) throw StateError('Account changed');
-    final chat = chats.doc(chatId);
-    final message = chat.collection('messages').doc();
-    final batch = FirebaseFirestore.instance.batch();
-    batch.set(message, {
-      'senderId': userId,
-      'text': text,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    batch.update(chat, {
-      'lastMessage': text,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
-  }
-}
-
 String _otherName(Map<String, dynamic> data, String uid) =>
     (data[data['ownerId'] == uid ? 'requesterName' : 'ownerName'] as String?) ??
     'Reader';
 
 String _chatDate(dynamic value) {
-  if (value is! Timestamp) return '';
-  final d = value.toDate().toLocal();
+  if (value is! int) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(value).toLocal();
   return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')} '
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
@@ -938,10 +820,10 @@ class SwapChatsScreen extends StatefulWidget {
 }
 
 class _SwapChatsScreenState extends State<SwapChatsScreen> {
-  late final String? _uid = FirebaseAuth.instance.currentUser?.uid;
-  late Stream<QuerySnapshot<Map<String, dynamic>>>? _stream = _uid == null
+  late final String? _uid = SessionRepository.instance.currentUser?.uid;
+  late Stream<List<SwapRow>>? _stream = _uid == null
       ? null
-      : _ChatRepository.watchChats(_uid);
+      : SwapRepository.watchChats(_uid);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -949,14 +831,14 @@ class _SwapChatsScreenState extends State<SwapChatsScreen> {
     body: SafeArea(
       child: _uid == null
           ? const Center(child: Text('Sign in to see your chats.'))
-          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          : StreamBuilder<List<SwapRow>>(
               stream: _stream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
                     child: TextButton(
                       onPressed: () => setState(
-                        () => _stream = _ChatRepository.watchChats(_uid),
+                        () => _stream = SwapRepository.watchChats(_uid),
                       ),
                       child: const Text('Could not load chats. Retry'),
                     ),
@@ -965,14 +847,11 @@ class _SwapChatsScreenState extends State<SwapChatsScreen> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final docs = snapshot.data!.docs.toList()
+                final docs = snapshot.data!.toList()
                   ..sort((a, b) {
-                    final av = a.data()['updatedAt'];
-                    final bv = b.data()['updatedAt'];
-                    return (bv is Timestamp ? bv.millisecondsSinceEpoch : 0)
-                        .compareTo(
-                          av is Timestamp ? av.millisecondsSinceEpoch : 0,
-                        );
+                    final av = a['updatedAt'];
+                    final bv = b['updatedAt'];
+                    return (bv is int ? bv : 0).compareTo(av is int ? av : 0);
                   });
                 if (docs.isEmpty) {
                   return const Center(
@@ -1007,7 +886,7 @@ class _SwapChatsScreenState extends State<SwapChatsScreen> {
                       const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final doc = docs[index];
-                    final data = doc.data();
+                    final data = doc;
                     final name = _otherName(data, _uid);
                     final last = data['lastMessage'] as String? ?? '';
                     return Card(
@@ -1039,7 +918,7 @@ class _SwapChatsScreenState extends State<SwapChatsScreen> {
                         onTap: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => _SwapChatScreen(
-                              chatId: doc.id,
+                              chatId: doc['id'] as String,
                               otherName: name,
                               bookTitle:
                                   data['bookTitle'] as String? ?? 'Book swap',
@@ -1069,13 +948,8 @@ class _SwapChatScreen extends StatefulWidget {
 
 class _SwapChatScreenState extends State<_SwapChatScreen> {
   final _controller = TextEditingController();
-  late final _uid = _ChatRepository.uid;
-  late final _messages = _ChatRepository.chats
-      .doc(widget.chatId)
-      .collection('messages')
-      .orderBy('createdAt', descending: true)
-      .limit(100)
-      .snapshots();
+  late final _uid = SwapRepository.uid ?? '';
+  late final _messages = SwapRepository.watchMessages(widget.chatId);
   bool _sending = false;
 
   Future<void> _send() async {
@@ -1083,9 +957,9 @@ class _SwapChatScreenState extends State<_SwapChatScreen> {
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      await _ChatRepository.send(widget.chatId, text, _uid);
+      await SwapRepository.send(widget.chatId, text, _uid);
       if (mounted) _controller.clear();
-    } on FirebaseException catch (e) {
+    } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Could not send: ${e.code}')));
@@ -1138,7 +1012,7 @@ class _SwapChatScreenState extends State<_SwapChatScreen> {
             ),
           ),
           Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            child: StreamBuilder<List<SwapRow>>(
               stream: _messages,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
@@ -1151,7 +1025,7 @@ class _SwapChatScreenState extends State<_SwapChatScreen> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final docs = snapshot.data!.docs;
+                final docs = snapshot.data!;
                 if (docs.isEmpty) {
                   return const Center(
                     child: Padding(
@@ -1168,7 +1042,7 @@ class _SwapChatScreenState extends State<_SwapChatScreen> {
                   padding: const EdgeInsets.all(16),
                   itemCount: docs.length,
                   itemBuilder: (context, index) {
-                    final data = docs[index].data();
+                    final data = docs[index];
                     final mine = data['senderId'] == _uid;
                     return Align(
                       alignment: mine
@@ -1197,9 +1071,7 @@ class _SwapChatScreenState extends State<_SwapChatScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              docs[index].metadata.hasPendingWrites
-                                  ? 'Sending…'
-                                  : _chatDate(data['createdAt']),
+                              _chatDate(data['createdAt']),
                               style: const TextStyle(color: _ink, fontSize: 10),
                             ),
                           ],

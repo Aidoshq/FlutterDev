@@ -1,8 +1,7 @@
 import 'core/widgets/kitap_startup.dart';
 
-import 'package:firebase_core/firebase_core.dart';
-
-import 'firebase_options.dart';
+import 'features/account/data/session_repository.dart';
+import 'core/env.dart';
 import 'features/account/presentation/profile_screen.dart';
 
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/theme/settings_model.dart';
 import 'core/widgets/main_shell.dart';
 import 'features/catalogue/data/fake_book_repository.dart';
 import 'features/catalogue/data/gutendex_book_repository.dart';
@@ -21,11 +21,16 @@ import 'features/reader/domain/reader_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await SessionRepository.instance.init();
+  final settings = await SettingsModel.load();
+  final theme = settings.darkMode ? AppTheme.dark : AppTheme.light;
   runApp(
-    KitapStartup(
-      theme: AppTheme.light,
-      child: AccountGate(app: const KitapApp(), theme: AppTheme.light),
+    ChangeNotifierProvider.value(
+      value: settings,
+      child: KitapStartup(
+        theme: theme,
+        child: AccountGate(app: const KitapApp(), theme: theme),
+      ),
     ),
   );
 }
@@ -38,8 +43,8 @@ class KitapApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(
           create: (_) => CatalogueModel(
-            const bool.fromEnvironment('USE_FAKES')
-                ? FakeBookRepository()
+            Env.useFakes
+                ? FakeBookRepository(paged: true)
                 : GutendexBookRepository(),
           )..loadBooks(),
         ),
@@ -59,7 +64,8 @@ class KitapApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.light,
+        themeMode:
+            context.watch<SettingsModel?>()?.themeMode ?? ThemeMode.light,
         home: const MainShell(),
       ),
     );
